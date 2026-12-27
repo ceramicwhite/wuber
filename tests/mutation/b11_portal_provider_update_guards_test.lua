@@ -17,13 +17,13 @@ end
 -- guards Wuber/Net/Provider.lua:28 (drop statement: W.Error called when WuberAPI call errors)
 -- guards Wuber/Net/Provider.lua:29 (return -> nil: guarded returns nil on error)
 -- guards Wuber/Net/Provider.lua:31 (return -> nil: guarded forwards multiple return values including nil)
--- guards Wuber/Net/Provider.lua:40 (drop statement: WuberAPI.version = 3)
+-- guards Wuber/Net/Provider.lua:40 (drop statement: WuberAPI.version = 4)
 -- guards Wuber/Net/Provider.lua:55 (cmp ~=->==: SetDriver rejects non-table)
 -- guards Wuber/Net/Provider.lua:57 (drop statement: SetDriver fires PROVIDER)
 test("mutation b11 provider: WuberAPI version, SetDriver validation, error guard and multi-return", function()
 	local w, c, W = setupClient()
 	local API = c.env.WuberAPI
-	eq(API.version, 3, "API version is 3")
+	eq(API.version, 4, "API version is 4")
 	eq(W.API, API, "W.API aliases WuberAPI")
 
 	local fired = {}

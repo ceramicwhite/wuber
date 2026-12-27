@@ -1595,6 +1595,25 @@ local function dangerLevel(v)
 	return v and clamp(v, 0, 2) or 0
 end
 
+-- What Wuber itself counted, for another addon's beacon (state: that beacon's, for GLOW UP while it is open).
+local function providerStats(state)
+	local out, DRv = {}, W.Drive
+	if type(DRv) ~= "table" then return out end
+	if type(DRv.SummonAvg) == "function" then
+		local ok, v = pcall(DRv.SummonAvg)
+		if ok then out.avgSummon = v end
+	end
+	if type(DRv.RankCount) == "function" then
+		local ok, v = pcall(DRv.RankCount)
+		if ok then out.rank = v end
+	end
+	if state ~= "paused" and type(DRv.GlowWire) == "function" then
+		local ok, v = pcall(DRv.GlowWire, true)
+		if ok then out.glow = v end
+	end
+	return out
+end
+
 -- A beacon table made safe. Named keys (the same nine in order are also read), plus
 -- round two's badge (an id from W.BADGES; nil: this character's W.Char().badge) and queue
 -- (riders waiting 0..40; nil: Wuber's own driver mode counts its requests, a provider's is
@@ -1627,10 +1646,20 @@ local function normaliseBeacon(b, out)
 	out.danger = dangerLevel(plain(b.danger))
 	out.dangerSecs = clamp(localInt(plain(b.dangerSecs)) or 0, 0, 3600)
 	out.showPass = plain(b.showPass) == true or nil -- round 9: riders see the ride passphrase
-	-- FEAT-01: the engine's average summon (D field 21); a provider addon's beacon never carries one
-	out.avgSummon = (not W.provider) and summonSecs(plain(b.avgSummon)) or nil
-	-- 2.4: the engine's verified summons (D field 22); a provider addon's beacon never carries one
-	out.rank = (not W.provider) and rankCount(plain(b.rank)) or nil
+	-- FEAT-01: the average summon (D field 21). With a provider addon, it and the two below are never taken from that
+	-- addon's beacon: they are Wuber's own count (Drive.ProviderStats)
+	local own = W.provider and providerStats(plain(b.state)) or nil
+	if W.provider then
+		out.avgSummon = summonSecs(own.avgSummon)
+	else
+		out.avgSummon = summonSecs(plain(b.avgSummon))
+	end
+	-- 2.4: verified summons (D field 22)
+	if W.provider then
+		out.rank = rankCount(own.rank)
+	else
+		out.rank = rankCount(plain(b.rank))
+	end
 	out.dest = dest
 	out.destShown = (W.ValidDest(dest, cleanMap, x, y))
 	out.serviceRefused = refused
@@ -1646,9 +1675,10 @@ local function normaliseBeacon(b, out)
 	out.onCall = b.onCall == true or nil
 	local ahead = localInt(plain(b.ahead))
 	out.ahead = (out.state == "open" and ahead and ahead >= 1 and ahead <= 2) and ahead or nil
-	-- 2.9.0: GLOW UP's one character (D field 30, Drive.Glow); a provider addon's beacon never carries one
-	local glow = plain(b.glow)
-	out.glow = (not W.provider) and type(glow) == "string" and glow:match("^[0-9X]$") or nil
+	-- 2.9.0: GLOW UP's one character (D field 30, Drive.Glow)
+	local glow
+	if W.provider then glow = own.glow else glow = plain(b.glow) end
+	out.glow = type(glow) == "string" and glow:match("^[0-9X]$") or nil
 	out.guildHouse = plain(b.guildHouse) == true or nil -- (2.8.2) D field 31: "Guild rides on the house"
 	out.wuberHour = plain(b.wuberHour) == true or nil -- (2.9.1) D field 33: WUBER HOUR active
 	-- (3.0.0) the fare: Wuber's own engine has it sane (DR.char: 1g or more; WUBER HOUR's 67s; as a crew member the captain's) and

@@ -6,7 +6,7 @@
 -- Internals: (none)
 -- Uses: Net.Base
 -- Later: (none)
--- Events: listens (none); fires PROVIDER
+-- Events: listens (none); fires PROVIDER, PROVIDER_ACCEPT, PROVIDER_STAGE
 -- Standalone: no
 -- Test: tests/net/provider_test.lua
 -- From: Net.lua 4665-4745 (Wuber 2.2.1)
@@ -36,8 +36,8 @@ WuberAPI = {}
 W.API = WuberAPI
 
 -- The API's version: 2 adds WuberAPI.Queue and the beacon's badge and queue keys; 3 adds
--- WuberAPI.Driving().
-WuberAPI.version = 3
+-- WuberAPI.Driving(); 4 adds WuberAPI.Accept's noCharge.
+WuberAPI.version = 4
 
 -- Who drives for this client: "provider" (another addon), "engine" (Wuber's own) or nil.
 WuberAPI.Driving = guarded("Driving", function()
@@ -58,9 +58,25 @@ WuberAPI.SetDriver = guarded("SetDriver", function(provider)
 	return true
 end)
 
--- Accepts a ride: whispers A (price, eta) to the buyer. eta: seconds until the invite.
-WuberAPI.Accept = guarded("Accept", function(id, buyer, eta, price)
-	return W.AcceptRequest(id, eta, buyer, price)
+-- The ride W.incoming holds for this id (and buyer, when given).
+local function incoming(id, buyer)
+	local key = buyer and W.Key(buyer)
+	for _, r in ipairs(W.incoming) do
+		if r.id == id and (not key or r.buyerKey == key) then return r end
+	end
+end
+
+-- Accepts a ride: whispers A (price, eta) to the buyer. eta: seconds until the invite. noCharge (API version 4): the ride
+-- is free; price is ignored and the buyer is shown nothing to pay (a buyer's Wuber older than 2.7.0 shows the lowest fare).
+WuberAPI.Accept = guarded("Accept", function(id, buyer, eta, price, noCharge)
+	noCharge = noCharge == true
+	if noCharge then price = 0 end
+	local r = incoming(id, buyer)
+	local sent = W.AcceptRequest(id, eta, buyer, price, noCharge or nil)
+	if sent and r then
+		W.Fire("PROVIDER_ACCEPT", r, noCharge and 0 or r.price)
+	end
+	return sent
 end)
 
 -- Declines a ride: whispers N to the buyer (reason busy, full, closed, blocked, price, helper, crew, hold).
@@ -71,6 +87,7 @@ end)
 -- Tells the buyer how the ride is going (stage invited, summoning, portal, arrived, paid,
 -- done; "waiting" is taken as portal).
 WuberAPI.Status = guarded("Status", function(id, buyer, stage)
+	W.Fire("PROVIDER_STAGE", id, stage)
 	return W.SendStage(id, stage, buyer)
 end)
 
