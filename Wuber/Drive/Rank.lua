@@ -3,7 +3,7 @@
 --   the rider's own Wuber reports the arrival (kind L, Net.Rides), and it counts only for an app ride this Wuber ran with a summon, never for crew,
 --   once per rider per day. (2.9.6) A saved count changed by hand is put back (settle).
 --   Nothing here is shown or sent: the beacon (Drive.Net) carries the count, UI draws it.
--- API: DR.RankCount, DR.RankInfo
+-- API: DR.RankCount, DR.RankInfo, DR.CountSummon
 -- Internals: heard, seal
 -- Uses: (none)
 -- Later: Net.Counts (clock, mostEver), Drive.Core (DR.IsCrewKey), Drive.Queue (DR.NeverRider, DR.customers), Core.Stats (W.RankOf, W.DayInfo) (all through the W / DR tables at run time)
@@ -166,21 +166,10 @@ end
 -- Counts only when all five rules hold: app ride (c.wuberRide == id), row present with a summon
 -- started (c.tries >= 1) and not walked (not c.walked), real sender matches row's rider, not crew
 -- or never-rider, and at most once per rider per day (and once per ride id per session).
-function Mod.heard(addr, name, key, fields)
-	key = W.Key(str(key))
-	if not key or key == "" or key == W.myKey then return false end
-	if type(fields) ~= "table" then return false end
-	local id = str(fields[1])
-	if not id or id == "" or #id > 24 then return false end
+-- One verified summon of this rider: never crew or a never-rider, at most once per rider per day (and once per ride id
+-- per session).
+function DR.CountSummon(key, id)
 	if countedIds[id] then return false end
-	local list = DR.customers
-	local c = type(list) == "table" and list[key] or nil
-	if type(c) ~= "table" then return false end
-	if c.key and W.Key(c.key) ~= key then return false end
-	if not c.wuberRide or c.wuberRide ~= id then return false end
-	if (num(c.tries) or 0) < 1 then return false end
-	if c.walked == true then return false end
-	if c.crewRide then return false end
 	if callDR("IsCrewKey", key) then return false end
 	if callDR("NeverRider", key) then return false end
 	local today = todayDay()
@@ -203,6 +192,28 @@ function Mod.heard(addr, name, key, fields)
 	local rungChanged = oldRung ~= nil and rung ~= nil and rung > oldRung
 	W.Fire("DRIVE_RANK", newN, rung, title, rungChanged)
 	return true
+end
+
+function Mod.heard(addr, name, key, fields)
+	key = W.Key(str(key))
+	if not key or key == "" or key == W.myKey then return false end
+	if type(fields) ~= "table" then return false end
+	local id = str(fields[1])
+	if not id or id == "" or #id > 24 then return false end
+	if countedIds[id] then return false end
+	if type(W.provider) == "table" then -- another addon drives: Drive.ProviderStats holds the ride
+		W.Fire("PROVIDER_LANDED", key, id)
+		return false
+	end
+	local list = DR.customers
+	local c = type(list) == "table" and list[key] or nil
+	if type(c) ~= "table" then return false end
+	if c.key and W.Key(c.key) ~= key then return false end
+	if not c.wuberRide or c.wuberRide ~= id then return false end
+	if (num(c.tries) or 0) < 1 then return false end
+	if c.walked == true then return false end
+	if c.crewRide then return false end
+	return DR.CountSummon(key, id)
 end
 
 W.OnLogin(function() DR.RankCount() end)

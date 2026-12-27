@@ -1,7 +1,7 @@
 -- Module: Drive.Glow
 -- Purpose: GLOW UP (2.9.0): riders' tips light up their driver. Counts the tipped rides of this window (DRIVE_PAID),
 --   keeps the bars and the road clocks (W.Char().glow), fires DRIVE_GLOW. No UI here: no frames, no textures.
--- API: DR.GlowInfo, DR.GlowWire, DR.GlowTick, DR.GlowName, DR.GlowNext, DR.GlowProgress, DR.GlowTierNow
+-- API: DR.GlowInfo, DR.GlowWire, DR.GlowRide, DR.GlowTick, DR.GlowName, DR.GlowNext, DR.GlowProgress, DR.GlowTierNow
 -- Internals: Mod.rides (the tips per ride in memory), Mod.reset (tests)
 -- Uses: (none)
 -- Later: Drive.Service (DR.Selling), Drive.Core (DR.Role, DR.IsCaptain, DR.IsCrewKey), Drive.Book (DR.BookOwn),
@@ -70,11 +70,17 @@ local function ask(name, ...)
 end
 
 -- the window whose beacon riders hear for this crew: the runner's (a solo driver is their own runner)
+-- With another addon driving, this window is the driver, on the road while that addon's beacon is open.
 local function owner()
+	if type(W.provider) == "table" then return true end
 	return ask("Role") == "driver" and ask("IsCaptain") == true
 end
 
 local function onTheRoad()
+	if type(W.provider) == "table" then
+		local b = W.DriverBeacon()
+		return b ~= nil and b.state ~= "paused"
+	end
 	return owner() and ask("Selling") == true
 end
 
@@ -185,6 +191,30 @@ W.Listen("DRIVE_PAID", function(name, copper, tip, _, _, how, price)
 	end
 end)
 
+-- A ride of another addon's (Drive.ProviderStats): tip is all that came over the fare so far, price the fare. One ride
+-- counts once, and once more when its tip reaches the BALLER size.
+function DR.GlowRide(key, id, tip, price)
+	price, tip = tonumber(price) or 0, math.max(0, math.floor(tonumber(tip) or 0))
+	if price <= 0 or ownCharacter(key) then return end
+	local k = key .. " " .. id
+	local r = rides[k]
+	if not r then
+		r = { tip = 0 }
+		remember(k, r)
+	end
+	r.tip = tip
+	local baller = tip >= (tonumber(W.BALLER_TIP) or math.huge)
+	if not r.bars then
+		if tip < math.max(1, math.ceil(price * G.MIN_PCT / 100)) then return end
+		r.from = tierNow(saved())
+		r.bars = baller and G.BALLER_BARS or 1
+		count(baller, false)
+	elseif baller and r.bars < G.BALLER_BARS then
+		r.bars = G.BALLER_BARS
+		count(true, true, r.from)
+	end
+end
+
 -- The SUPERNOVA clock (Drive.Net's 5 s clock). Road time only: closed, logged off or another window adds nothing.
 -- Below SUPERNOVA nothing runs down: the bars wait for the next tipped ride however long it takes.
 function DR.GlowTick()
@@ -237,8 +267,9 @@ function DR.GlowInfo()
 end
 
 -- DR.GlowWire() -> nil (not on the road, or nothing to say), "0" (the setting is off), "1".."9" (bars), "X" (SUPERNOVA)
-function DR.GlowWire()
-	if not onTheRoad() then return nil end
+-- open: the caller is building the open beacon (Net.Beacons for another addon's), so the road is not asked again.
+function DR.GlowWire(open)
+	if not (open or onTheRoad()) then return nil end
 	if not mineOn() then return "0" end
 	local g = saved()
 	if g == nil then return nil end
