@@ -95,7 +95,10 @@ end
 
 W.Listen("PROVIDER_STAGE", function(id, stage)
 	local ride = rides[id]
-	if not ride or ride.landed then return end
+	if not ride then return end
+	-- a ride that leaves W.incoming with none of these was cancelled or declined
+	if stage == "arrived" or stage == "paid" or stage == "done" then ride.over = true end
+	if ride.landed then return end
 	if stage == "summoning" or stage == "portal" or stage == "waiting" then
 		if not ride.cast then
 			ride.cast = W.Now()
@@ -181,7 +184,7 @@ W.On("TRADE_SHOW", function()
 	if not key then return end
 	local list = {}
 	for _, ride in pairs(rides) do
-		if ride.key == key then list[#list + 1] = ride end
+		if ride.key == key and (ride.over or ride.arrived or waiting(ride.id)) then list[#list + 1] = ride end
 	end
 	table.sort(list, function(a, b) return a.asked < b.asked end)
 	local before = list[1] and money()
