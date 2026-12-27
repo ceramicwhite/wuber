@@ -901,6 +901,11 @@ local function addSummon(total, cast)
 	changed()
 end
 
+-- (Drive.ProviderStats: a summon this window saw while another addon drives)
+function DR.AddSummon(total, cast)
+	if DR.SimHooks == nil then addSummon(total, cast) end
+end
+
 W.Listen("DRIVE_PAID", function(name, copper, tip, cashierKey, mine, how)
 	if how ~= "m" then return end
 	local c = findCustomer(name)

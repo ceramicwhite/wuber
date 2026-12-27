@@ -156,6 +156,7 @@ Drive\Kitchen.lua
 Drive\Cut.lua
 Drive\Rank.lua
 Drive\Glow.lua
+Drive\ProviderStats.lua
 Drive\Book.lua
 Drive\Mail.lua
 Drive\Trust.lua
