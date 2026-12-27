@@ -48,6 +48,8 @@ F.NEW = {
 
 -- files the restructure (and later rounds) add that hold no old file's code
 F.ADDED = { "Core/Registry.lua",
+	-- counts for a driver another addon drives (WuberAPI)
+	"Drive/ProviderStats.lua",
 	-- 2.6.0: Wuber Eats (loads last; most files are empty until later changes fill them)
 	"Eats/Core.lua", "Eats/Switch.lua", "Eats/Probe.lua", "Eats/Items.lua", "Eats/Net.lua", "Eats/Mage.lua", "Eats/Order.lua", "Eats/Handover.lua", "Eats/Track.lua", "Eats/Titles.lua", "Eats/Advert.lua", "UI/Eats/Card.lua", "UI/Eats/Console.lua", "UI/Eats/Shop.lua", "UI/Eats/Handover.lua", "UI/Eats/Tracker.lua", "UI/Eats/Offer.lua",
 	-- 2.7.0: Stowaways (loads after Eats)

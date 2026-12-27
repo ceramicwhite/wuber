@@ -77,7 +77,7 @@ test("provider stats: the beacon carries what Wuber counted, never what the othe
 	for _ = 2, 3 do
 		reset(w, r)
 		local dayInfo = d.W.DayInfo -- the next day: one rider counts once a day
-		d.W.DayInfo = function(at)
+		d.W.DayInfo = function(at) -- stub: the real one reads the server's date; a day's wait in the fake game takes minutes
 			local day, hour, wday = dayInfo(at)
 			return day and day + 1, hour, wday
 		end
